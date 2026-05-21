@@ -1,0 +1,354 @@
+﻿@page "/case-edit/{id:int}"
+@attribute [Authorize(Roles = "UPHCUser,CHCUser,UHWCUser,Admin")]
+
+@using MediatR
+@using Microsoft.AspNetCore.Authorization
+@using Surveillance.Application.DTOs
+@using Surveillance.Application.Features.Cases.Queries
+@using Surveillance.Application.Features.Cases.Commands
+@using Surveillance.Domain.Enums
+
+@inject IMediator Mediator
+@inject NavigationManager Navigation
+
+<h3>Edit Case Status</h3>
+
+@if (caseDetails == null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <div class="card p-4 shadow">
+
+        <p><b>Patient:</b> @caseDetails.PatientName</p>
+        <p><b>Disease:</b> @caseDetails.DiseaseName</p>
+        <p><b>Facility Name:</b> @caseDetails.FacilityName</p>
+
+        <!-- ONLY STATUS EDITABLE -->
+        <div class="mb-3">
+            <label>Status</label>
+            <InputSelect @bind-Value="selectedStatus"
+                         TValue="CaseStatus"
+                         class="form-control">
+                <option value="Suspected">Suspected</option>
+                <option value="Confirmed">Confirmed</option>
+                <option value="Negative">Negative</option>
+            </InputSelect>
+        </div>
+
+        <button class="btn btn-success"
+                @onclick="HandleUpdate"
+                disabled="@(originalStatus == selectedStatus)">
+            Save
+        </button>
+
+        @if (!string.IsNullOrEmpty(message))
+        {
+            <div class="custom-alert-overlay">
+                <div class="custom-alert-box @(success ? "success" : "error")">
+                    <div class="alert-icon">
+                        @(success ? "✔️" : "❌")
+                    </div>
+                    <div class="alert-text">
+                        @message
+                    </div>
+                    <button class="alert-close" @onclick="CloseAlert">OK</button>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public int id { get; set; }
+
+    CaseDetailsDto? caseDetails;
+    CaseStatus selectedStatus;
+    CaseStatus originalStatus;
+    bool success = false;
+    string? message = "";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var query = new GetCaseByIdQuery { Id = id };
+        caseDetails = await Mediator.Send(query);
+
+        if (caseDetails != null)
+        {
+            // Parse status string to enum
+            Enum.TryParse<CaseStatus>(caseDetails.Status, out var status);
+            selectedStatus = status;
+            originalStatus = status;
+        }
+    }
+
+    private async Task HandleUpdate()
+    {
+        var command = new UpdateCaseStatusCommand
+        {
+            Id = id,
+            NewStatus = selectedStatus
+        };
+
+        var result = await Mediator.Send(command);
+
+        if (result)
+        {
+            success = true;
+            message = selectedStatus == CaseStatus.Confirmed
+                ? $"Case Status Updated. ALERT Sent!"
+                : $"Case Status Updated.";
+        }
+        else
+        {
+            message = "No changes made";
+        }
+
+        Navigation.NavigateTo("/dashboard");
+    }
+
+    void CloseAlert()
+    {
+        message = null;
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+@*@page "/case-edit/{id:int}"
+@attribute [Authorize(Roles = "UPHCUser,CHCUser,UHWCUser,Admin")]
+
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using UPHC.SurveillanceDashboard.Data
+@using UPHC.SurveillanceDashboard.Models
+@using UPHC.SurveillanceDashboard.Services
+
+@inject IDbContextFactory<AppDbContext_NOuse> DbFactory
+@inject NotificationService NotifService
+@inject NavigationManager Navigation
+
+<h3>Edit Case Status</h3>
+
+@if (caseRecord == null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <div class="card p-4 shadow">
+
+        <p><b>Patient:</b> @caseRecord.PatientName</p>
+        <p><b>Disease:</b> @caseRecord.DiseaseName</p>
+        <p><b>Facility Name:</b> @(caseRecord.Facility?.FacilityName ?? "N/A")</p>
+
+        <!-- ONLY STATUS EDITABLE -->
+        <div class="mb-3">
+            <label>Status</label>
+            <!--enums values are unreadable so use @@bind-value-->
+            <InputSelect @bind-Value="caseRecord.Status"      
+                         TValue="CaseStatus"
+                         class="form-control">
+
+                <option value="Suspected">Suspected</option>
+                <option value="Confirmed">Confirmed</option>
+                <option value="Negative">Negative</option>
+
+            </InputSelect>
+        </div>
+
+        <button class="btn btn-success"
+                @onclick="HandleUpdate"
+                disabled="@(originalStatus != null && caseRecord.Status == originalStatus)">
+            Save
+        </button>
+
+        @if (!string.IsNullOrEmpty(message))
+        {
+            <div class="custom-alert-overlay">
+                <div class="custom-alert-box @(success ? "success" : "error")">
+
+                    <div class="alert-icon">
+                        @(success ? "✔️" : "❌")
+                    </div>
+
+                    <div class="alert-text">
+                        @message
+                    </div>
+
+                    <button class="alert-close" @onclick="CloseAlert">OK</button>
+
+                </div>
+            </div>
+        }
+
+      
+
+    </div>
+}
+
+@code {
+    bool success = false;
+    CaseStatus? originalStatus;
+    [Parameter] public int id { get; set; }
+
+    CaseRecord? caseRecord;
+    string? message = "";
+
+
+    protected override async Task OnParametersSetAsync()
+    {
+        using var db = DbFactory.CreateDbContext();
+
+        caseRecord = await db.CaseRecords
+            .Include(c => c.Facility)
+            .FirstOrDefaultAsync(c => c.Id == id);
+
+        if (caseRecord != null)
+        {
+            originalStatus = caseRecord.Status; 
+        }
+    }
+
+    // protected override async Task OnParametersSetAsync()
+    // {
+    //     using var db = DbFactory.CreateDbContext();
+
+    //     caseRecord = await db.CaseRecords
+    //         .Include(c => c.UPHC)
+    //         .FirstOrDefaultAsync(c => c.Id == id);
+    // }
+
+    // private void OnStatusChanged(ChangeEventArgs e)
+    // {
+    //     caseRecord.Status = Enum.Parse<CaseStatus>(e.Value.ToString());
+
+    //     if (caseRecord.Status == CaseStatus.Confirmed ||
+    //         caseRecord.Status == CaseStatus.Negative)
+    //     {
+    //         caseRecord.LabConfirmedDate = DateTime.Now;
+    //     }
+    // }
+
+
+
+    private async Task HandleUpdate()
+    {
+        using var db = DbFactory.CreateDbContext();
+
+        var existing = await db.CaseRecords.FindAsync(caseRecord.Id);
+        if (existing == null) return;
+
+        //  ONLY UPDATE IF STATUS CHANGED
+        if (existing.Status != caseRecord.Status)
+        {
+            existing.Status = caseRecord.Status;
+
+            if (existing.Status == CaseStatus.Confirmed ||
+                existing.Status == CaseStatus.Negative)
+            {
+                existing.LabConfirmedDate = DateTime.Now.ToUniversalTime();
+            }
+
+            await db.SaveChangesAsync();
+
+            //  SEND NOTIFICATION
+            if (existing.Status == CaseStatus.Confirmed)
+            {
+                await NotifService.SendNotification(existing.Id,NotificationType.ConfirmedPositive);
+                message = $"Case Status Updated. ALERT Sent For {caseRecord.DiseaseName}!";
+            }
+            else if (existing.Status == CaseStatus.Negative)
+            {
+                await NotifService.SendNotification(existing.Id,NotificationType.ConfirmedNegative);
+                message = $"Case Status Updated.";
+
+            }
+            success = true;
+            //  DASHBOARD REFRESH
+            await NotifService.NotifyDashboardUpdate();
+           
+
+           
+        }
+        else
+        {
+            message = "No changes made";
+        }
+
+        Navigation.NavigateTo("/dashboard");
+    }
+
+
+    void CloseAlert()
+    {
+        message = null;
+    }
+
+    // private async Task HandleUpdate()
+    // {
+    //     using var db = DbFactory.CreateDbContext();
+
+    //     var existing = await db.CaseRecords.FindAsync(caseRecord.Id);
+    //     if (existing == null) return;
+
+    //     existing.Status = caseRecord.Status;
+    //     existing.LabConfirmedDate = caseRecord.LabConfirmedDate;
+
+    //     await db.SaveChangesAsync();
+
+    //     // SECOND NOTIFICATION
+    //     if (existing.Status == CaseStatus.Confirmed)
+    //     {
+    //         await NotifService.SendNotification(existing.Id, "Confirmed");
+    //     }
+    //     else if (existing.Status == CaseStatus.Negative)
+    //     {
+    //         await NotifService.SendNotification(existing.Id, "Negative");
+    //     }
+
+    //     //  DASHBOARD REFRESH TRIGGER
+    //     await NotifService.NotifyDashboardUpdate();
+
+    //     message = "Case updated successfully";
+
+    //     // optional redirect
+    //     Navigation.NavigateTo("/dashboard");
+    // }
+}*@
